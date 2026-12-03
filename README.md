@@ -22,9 +22,11 @@ Use MongoDB locally or MongoDB Atlas.
 
 ## Configure
 
-Copy `.env.example` to `.env` and set `MONGODB_URI`, `BUSINESS_EMAIL`, SMTP settings and `MAIL_FROM`. Set `CLIENT_URL=http://localhost:5173` locally. Never expose SMTP credentials in frontend code.
+Copy `.env.example` to `.env` and set `MONGODB_URI`, the sender `SMTP_USER`, sender `SMTP_PASS`, and `MAIL_FROM`. Set `CLIENT_URL=http://localhost:5173` locally. Never expose SMTP credentials in frontend code.
 
-Gmail users can use an App Password as `SMTP_PASS`; a normal account password will not work for SMTP in most configurations.
+Project notifications are configured to be delivered to `likithacs17@gmail.com`; this recipient is set in the backend and does not need to be changed in a public frontend file.
+
+For Gmail SMTP, enable 2-Step Verification on the sender Google account, create a 16-character App Password under Google Account > Security > App passwords, and set it as `SMTP_PASS`. Use the sender Gmail address as `SMTP_USER` and sender address in `MAIL_FROM`. Do not use a normal Gmail password. Keep `.env` private and never commit it.
 
 ## Run
 
@@ -60,4 +62,6 @@ npm run build
 npm run preview
 ```
 
-Deploy `dist/` to a static host and deploy `server/` to a Node.js host. Set all production environment variables on the backend host, configure `CLIENT_URL`, and route `/api/*` to Express. Recommended hosts include Vercel/Netlify for the frontend and Render/Railway for the API and MongoDB/Atlas database.
+The frontend is deployed on Vercel. The existing Express API can be deployed from `render.yaml` as a free Render web service. Create a MongoDB Atlas database, then add its connection string and the SMTP/admin secrets when Render prompts for the `sync: false` values. Set `VITE_API_URL` in the Vercel project to the deployed Render service URL and redeploy the frontend.
+
+The free Render filesystem is temporary. Requests saved in MongoDB persist, but uploaded files and payment QR changes stored on the service may be lost when it restarts or redeploys. Persistent file storage requires a paid disk or an external file-storage service.
