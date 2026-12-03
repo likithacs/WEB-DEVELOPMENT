@@ -7,6 +7,25 @@ import {
 } from 'lucide-react'
 import './App.css'
 
+const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
+const apiUrl = (path) => `${API_BASE_URL}/api${path}`
+const mediaUrl = (path) => `${API_BASE_URL}${path}`
+
+const parseResponse = async (response) => {
+  const text = await response.text()
+  let data = {}
+
+  if (text) {
+    try {
+      data = JSON.parse(text)
+    } catch {
+      data = { message: 'The server returned an unexpected response. Please try again.' }
+    }
+  }
+
+  return data
+}
+
 const services = [
   { icon: LayoutDashboard, title: 'Portfolio Websites', text: 'Personal portfolios that showcase work, skills and achievements with impact.' },
   { icon: BriefcaseBusiness, title: 'Business Websites', text: 'Conversion-focused websites that build credibility and grow your brand.' },
@@ -90,8 +109,8 @@ function App() {
     payload.append('transactionId', transactionId.trim())
     payload.append('paymentScreenshot', receipt)
     try {
-      const response = await fetch(`/api/requests/${success.requestId}/payment`, { method: 'POST', body: payload })
-      const data = await response.json()
+      const response = await fetch(apiUrl(`/requests/${success.requestId}/payment`), { method: 'POST', body: payload })
+      const data = await parseResponse(response)
       if (!response.ok) throw new Error(data.message || 'Payment submission failed')
       setSuccess((current) => ({ ...current, paymentStatus: data.paymentStatus }))
       alert('Payment details submitted for verification.')
@@ -104,8 +123,8 @@ function App() {
     const payload = new FormData()
     payload.append('paymentQr', qrFile)
     try {
-      const response = await fetch('/api/admin/payment-qr', { method: 'POST', headers: { 'x-admin-key': adminKey }, body: payload })
-      const data = await response.json()
+      const response = await fetch(apiUrl('/admin/payment-qr'), { method: 'POST', headers: { 'x-admin-key': adminKey }, body: payload })
+      const data = await parseResponse(response)
       if (!response.ok) throw new Error(data.message || 'Unable to upload payment QR')
       setQrFile(null)
       setQrVersion(Date.now())
@@ -117,19 +136,19 @@ function App() {
     if (!adminKey) return alert('Enter the admin key.')
     setAdminLoading(true)
     try {
-      const response = await fetch('/api/admin/requests', { headers: { 'x-admin-key': adminKey } })
-      const data = await response.json()
+      const response = await fetch(apiUrl('/admin/requests'), { headers: { 'x-admin-key': adminKey } })
+      const data = await parseResponse(response)
       if (!response.ok) throw new Error(data.message || 'Unable to load orders')
       setAdminOrders(data.requests)
     } catch (error) { alert(error.message) } finally { setAdminLoading(false) }
   }
 
   const updateAdminOrder = async (requestId, field, value) => {
-    const response = await fetch(`/api/admin/requests/${requestId}`, {
+    const response = await fetch(apiUrl(`/admin/requests/${requestId}`), {
       method: 'PATCH', headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
       body: JSON.stringify({ [field]: value }),
     })
-    const data = await response.json()
+    const data = await parseResponse(response)
     if (!response.ok) return alert(data.message || 'Unable to update order')
     await loadAdminOrders()
   }
@@ -137,6 +156,7 @@ function App() {
   const submit = async (event) => {
     event.preventEvent?.()
     event.preventDefault()
+    if (submitting) return
     if (!/^\d{10,15}$/.test(form.mobile.replace(/\D/g, ''))) return alert('Enter a valid mobile number (10–15 digits).')
     if (!/^\S+@\S+\.\S+$/.test(form.email)) return alert('Enter a valid email address.')
     if (!form.fullName || !form.description || !form.city || !form.state || !form.country) return alert('Please complete all required fields.')
@@ -148,8 +168,8 @@ function App() {
       Object.entries(form).forEach(([key, value]) => payload.append(key, Array.isArray(value) ? JSON.stringify(value) : value))
       files.forEach((file) => payload.append('referenceFiles', file))
       if (receipt) payload.append('paymentReceipt', receipt)
-      const response = await fetch('/api/requests', { method: 'POST', body: payload })
-      const data = await response.json()
+      const response = await fetch(apiUrl('/requests'), { method: 'POST', body: payload })
+      const data = await parseResponse(response)
       if (!response.ok) throw new Error(data.message || 'Submission failed')
       setSuccess(data)
       setForm(initialForm)
@@ -239,7 +259,7 @@ function App() {
 
         <section className="section order-section" id="order">
           <div className="container">
-            {success ? <div className="confirmation" id="confirmation"><div className="success-icon"><Check size={34}/></div><span className="kicker">Submission successful</span><h2>Your project request is with us</h2><p>Thank you. Our team will review your requirements and contact you.</p><div className="confirmation-grid"><div><small>Request ID</small><strong>{success.requestId}</strong></div><div><small>Website type</small><strong>{success.websiteType}</strong></div><div><small>Timeline</small><strong>{success.timeline}</strong></div><div><small>Estimated price</small><strong>₹{success.projectPrice?.toLocaleString()}</strong></div><div><small>30% advance</small><strong>₹{success.advance?.toLocaleString()}</strong></div></div><div className="payment-submission"><h3>Submit advance payment</h3><label>Transaction / UTR ID<input value={transactionId} onChange={e => setTransactionId(e.target.value)} placeholder="Enter transaction or UTR ID"/></label><label className="receipt-upload"><Upload size={18}/> Upload payment screenshot<input type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" onChange={e => setReceipt(e.target.files[0] || null)}/></label><button type="button" className="button button-primary" onClick={submitPayment}>Submit Payment Details</button></div><button className="button button-primary" onClick={() => setSuccess(null)}>Submit another request</button></div> : (
+            {success ? <div className="confirmation" id="confirmation"><div className="success-icon"><Check size={34}/></div><span className="kicker">Submission successful</span><h2>Your project request is with us</h2><p>{success.message || 'Thank you. Our team will review your requirements and contact you.'}</p><div className="confirmation-grid"><div><small>Request ID</small><strong>{success.requestId}</strong></div><div><small>Website type</small><strong>{success.websiteType}</strong></div><div><small>Timeline</small><strong>{success.timeline}</strong></div><div><small>Estimated price</small><strong>₹{success.projectPrice?.toLocaleString()}</strong></div><div><small>30% advance</small><strong>₹{success.advance?.toLocaleString()}</strong></div></div><div className="payment-submission"><h3>Submit advance payment</h3><label>Transaction / UTR ID<input value={transactionId} onChange={e => setTransactionId(e.target.value)} placeholder="Enter transaction or UTR ID"/></label><label className="receipt-upload"><Upload size={18}/> Upload payment screenshot<input type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" onChange={e => setReceipt(e.target.files[0] || null)}/></label><button type="button" className="button button-primary" onClick={submitPayment}>Submit Payment Details</button></div><button className="button button-primary" onClick={() => setSuccess(null)}>Submit another request</button></div> : (
               <form className="order-card" onSubmit={submit}>
                 <div className="form-heading"><div><span className="kicker">Project inquiry</span><h2>Tell us what you need</h2></div><div className="secure-note"><ShieldCheck size={17}/> Secure submission</div></div>
 
@@ -276,7 +296,7 @@ function App() {
                 </div></fieldset>
 
                 <fieldset><legend><span>4</span> Advance payment</legend><div className="payment-grid">
-                  <div className="qr-panel"><img src={`/payment-qr.png?v=${qrVersion}`} alt="Payment QR code for 30% advance payment"/><small>Scan this QR code to pay the 30% advance after project scope confirmation</small></div>
+                  <div className="qr-panel"><img src={`${mediaUrl('/payment-qr.png')}?v=${qrVersion}`} alt="Payment QR code for 30% advance payment"/><small>Scan this QR code to pay the 30% advance after project scope confirmation</small></div>
                   <div className="payment-details"><div className="payment-totals"><div><span>Project price</span><b>₹{Number(form.projectPrice || 0).toLocaleString()}</b></div><div><span>30% advance</span><b>₹{advance.toLocaleString()}</b></div><div><span>Remaining 70%</span><b>₹{remaining.toLocaleString()}</b></div></div><p><ReceiptText size={18}/> Submit your request first. The team will confirm scope and price before payment. Do not consider this an automatic booking or verified payment.</p><label className="receipt-upload"><Upload size={18}/> Upload payment receipt (optional)<input type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" onChange={e => setReceipt(e.target.files[0] || null)}/></label><label className="acknowledge"><input type="checkbox" checked={form.advanceAcknowledged} onChange={e => update('advanceAcknowledged', e.target.checked)}/><span>I understand that 30% advance payment is required to confirm my project.</span></label></div>
                 </div></fieldset>
 
@@ -288,7 +308,7 @@ function App() {
 
         <section className="section faq-section" id="faq"><div className="container faq-layout"><div className="faq-intro"><span className="kicker">Frequently asked</span><h2>Questions, answered.</h2><p>Need something else? Email <a href="mailto:hello@webcraftstudio.example">hello@webcraftstudio.example</a></p></div><div className="faq-list">{faqs.map(([question,answer], index) => <article className={`faq-item ${openFaq === index ? 'open' : ''}`} key={question}><button onClick={() => setOpenFaq(openFaq === index ? -1 : index)} aria-expanded={openFaq === index}><span>{question}</span><ChevronDown size={19}/></button><div className="faq-answer"><p>{answer}</p></div></article>)}</div></div></section>
 
-        <section className="section admin-section" id="admin-orders"><div className="container"><div className="admin-heading"><div><span className="kicker">Studio operations</span><h2>Order management</h2></div><div className="admin-login"><input type="password" value={adminKey} onChange={e => setAdminKey(e.target.value)} placeholder="Admin secret key"/><button type="button" className="button button-primary" onClick={loadAdminOrders} disabled={adminLoading}>{adminLoading ? 'Loading…' : 'View Orders'}</button></div><div className="qr-admin"><label>Payment QR</label><input type="file" accept=".jpg,.jpeg,.png,.webp" onChange={e => setQrFile(e.target.files[0] || null)}/><button type="button" className="button button-secondary" onClick={uploadQr}>Update QR</button></div></div>{adminOrders.length > 0 && <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Request</th><th>Customer</th><th>Price</th><th>Payment</th><th>Order status</th><th>Screenshot</th></tr></thead><tbody>{adminOrders.map(order => <tr key={order.requestId}><td><b>{order.requestId}</b><small>{new Date(order.createdAt).toLocaleDateString()}</small></td><td>{order.personal?.fullName}<small>{order.personal?.email}</small></td><td>₹{(order.finalPrice || order.projectPrice)?.toLocaleString()}<small>Advance ₹{order.advance?.toLocaleString()}</small></td><td><select value={order.paymentStatus} onChange={e => updateAdminOrder(order.requestId, 'paymentStatus', e.target.value)}><option>Pending</option><option>Submitted</option><option>Verified</option><option>Rejected</option></select></td><td><select value={order.status} onChange={e => updateAdminOrder(order.requestId, 'status', e.target.value)}><option>New</option><option>Reviewing</option><option>Confirmed</option><option>In Progress</option><option>Delivered</option><option>Cancelled</option></select></td><td>{order.paymentReceipt?.storedName ? <a href={`/api/uploads/${order.paymentReceipt.storedName}`} target="_blank" rel="noreferrer">View</a> : '—'}</td></tr>)}</tbody></table></div>}</div></section>
+        <section className="section admin-section" id="admin-orders"><div className="container"><div className="admin-heading"><div><span className="kicker">Studio operations</span><h2>Order management</h2></div><div className="admin-login"><input type="password" value={adminKey} onChange={e => setAdminKey(e.target.value)} placeholder="Admin secret key"/><button type="button" className="button button-primary" onClick={loadAdminOrders} disabled={adminLoading}>{adminLoading ? 'Loading…' : 'View Orders'}</button></div><div className="qr-admin"><label>Payment QR</label><input type="file" accept=".jpg,.jpeg,.png,.webp" onChange={e => setQrFile(e.target.files[0] || null)}/><button type="button" className="button button-secondary" onClick={uploadQr}>Update QR</button></div></div>{adminOrders.length > 0 && <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Request</th><th>Customer</th><th>Price</th><th>Payment</th><th>Order status</th><th>Screenshot</th></tr></thead><tbody>{adminOrders.map(order => <tr key={order.requestId}><td><b>{order.requestId}</b><small>{new Date(order.createdAt).toLocaleDateString()}</small></td><td>{order.personal?.fullName}<small>{order.personal?.email}</small></td><td>₹{(order.finalPrice || order.projectPrice)?.toLocaleString()}<small>Advance ₹{order.advance?.toLocaleString()}</small></td><td><select value={order.paymentStatus} onChange={e => updateAdminOrder(order.requestId, 'paymentStatus', e.target.value)}><option>Pending</option><option>Submitted</option><option>Verified</option><option>Rejected</option></select></td><td><select value={order.status} onChange={e => updateAdminOrder(order.requestId, 'status', e.target.value)}><option>New</option><option>Reviewing</option><option>Confirmed</option><option>In Progress</option><option>Delivered</option><option>Cancelled</option></select></td><td>{order.paymentReceipt?.storedName ? <a href={mediaUrl(`/api/uploads/${order.paymentReceipt.storedName}`)} target="_blank" rel="noreferrer">View</a> : '—'}</td></tr>)}</tbody></table></div>}</div></section>
       </main>
 
       <footer><div className="container footer-grid"><div className="footer-brand"><a className="brand light" href="#top"><span className="brand-mark"><Code2 size={21}/></span>WebCraft <b>Studio</b></a><p>Custom websites for bold ideas, ambitious students and growing businesses.</p><div className="social-links"><a href="#" aria-label="LinkedIn">in</a><a href="#" aria-label="Instagram">ig</a><a href="#" aria-label="Facebook">f</a></div></div><div><h3>Services</h3><a href="#services">Business websites</a><a href="#services">Student projects</a><a href="#services">E-commerce</a><a href="#services">Web applications</a></div><div><h3>Company</h3><a href="#why-us">About us</a><a href="#faq">FAQs</a><a href="#order">Privacy Policy</a><a href="#order">Terms & Conditions</a></div><div><h3>Contact</h3><a href="mailto:hello@webcraftstudio.example"><Mail size={15}/> hello@webcraftstudio.example</a><a href="#order"><Globe2 size={15}/> Available worldwide</a></div></div><div className="container footer-bottom"><span>© {new Date().getFullYear()} WebCraft Studio. All rights reserved.</span><span>Designed for your next idea.</span></div></footer>
